@@ -32,10 +32,12 @@ namespace LedgerCore.Application.Services
             var wallets = await _walletRepository.GetByUserIdAsync(userId);
             return wallets.Select(w => w.ToWalletResponseDto());
         }
+
+        //deposit
         public async Task<TransactionResponseDto> DepositAsync(DepositDto dto)
         {
             if (dto.Amount <= 0)
-                throw new InvalidAmountException("Iznos uplate mora biti veci od nule.");
+                throw new InvalidAmountException("The payment amount must be greater than zero.");
 
             var existing = await _transactionRepository.GetByIdempotencyKeyAsync(dto.IdempotencyKey);
             if (existing is not null)
@@ -56,6 +58,41 @@ namespace LedgerCore.Application.Services
             };
 
             wallet.Balance += dto.Amount;
+
+            await _transactionRepository.AddAsync(transaction);
+            await _transactionRepository.SaveChangesAsync();
+
+            return transaction.ToTransactionResponseDto();
+        }
+
+        //withdraw
+        public async Task<TransactionResponseDto> WithdrawAsync(WithdrawDto dto)
+        {
+            if (dto.Amount <= 0)
+                throw new InvalidAmountException("Iznos isplate mora biti veci od nule.");
+
+            var existing = await _transactionRepository.GetByIdempotencyKeyAsync(dto.IdempotencyKey);
+            if (existing is not null)
+                return existing.ToTransactionResponseDto();
+
+            var wallet = await _walletRepository.GetByIdAsync(dto.WalletId);
+            if (wallet is null)
+                throw new WalletNotFoundException(dto.WalletId);
+
+            if (wallet.Balance < dto.Amount)
+                throw new InsufficientFundsException(dto.WalletId);
+
+            var transaction = new Transaction
+            {
+                SourceWalletId = wallet.Id,
+                Amount = dto.Amount,
+                Type = TransactionType.Withdraw,
+                Status = TransactionStatus.Completed,
+                IdempotencyKey = dto.IdempotencyKey,
+                CompletedAt = DateTime.UtcNow
+            };
+
+            wallet.Balance -= dto.Amount;
 
             await _transactionRepository.AddAsync(transaction);
             await _transactionRepository.SaveChangesAsync();

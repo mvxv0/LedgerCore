@@ -48,5 +48,27 @@ namespace LedgerCore.Api.Controllers
                 return BadRequest(new { message = ex.Message });
             }
         }
+
+        [HttpPost("withdraw")]
+        public async Task<ActionResult<TransactionResponseDto>> Withdraw(WithdrawDto dto)
+        {
+            try
+            {
+                var result = await _walletService.WithdrawAsync(dto);
+                return Ok(result);
+            }
+            catch (WalletNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (InsufficientFundsException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (InvalidAmountException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
     }
 }

@@ -14,4 +14,10 @@ namespace LedgerCore.Application.Exceptions
     {
         public InvalidAmountException(string message) : base(message) { }
     }
+
+    public class InsufficientFundsException : Exception
+    {
+        public InsufficientFundsException(Guid walletId)
+            : base($"Insufficient funds on the wallet {walletId}.") { }
+    }
 }
