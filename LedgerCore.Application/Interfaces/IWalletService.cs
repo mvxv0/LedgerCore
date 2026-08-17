@@ -12,5 +12,6 @@ namespace LedgerCore.Application.Interfaces
         Task<TransactionResponseDto> DepositAsync(DepositDto dto);
 
         Task<TransactionResponseDto> WithdrawAsync(WithdrawDto dto);
+        Task<TransactionResponseDto> TransferAsync(TransferDto dto);
     }
 }

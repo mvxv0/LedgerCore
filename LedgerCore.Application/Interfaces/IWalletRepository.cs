@@ -11,5 +11,8 @@ namespace LedgerCore.Application.Interfaces
         Task<IEnumerable<Wallet>> GetByUserIdAsync(Guid userId);
         Task AddAsync(Wallet wallet);
         Task SaveChangesAsync();
+
+        //zakjucavanje
+        Task<Wallet?> GetByIdForUpdateAsync(Guid id);
     }
 }

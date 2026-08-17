@@ -36,5 +36,13 @@ namespace LedgerCore.Infrastructure.Repositories
         {
             await _context.SaveChangesAsync();
         }
+
+        //kod transakcija
+        public async Task<Wallet?> GetByIdForUpdateAsync(Guid id)
+        {
+            return await _context.Wallets
+                .FromSqlInterpolated($"SELECT * FROM \"Wallets\" WHERE \"Id\" = {id} FOR UPDATE")
+                .FirstOrDefaultAsync();
+        }
     }
 }
