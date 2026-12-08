@@ -1,4 +1,4 @@
-﻿using LedgerCore.Domain.Entities;
+using LedgerCore.Domain.Entities;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -11,6 +11,5 @@ namespace LedgerCore.Application.Interfaces
         Task<Transaction?> GetByIdempotencyKeyAsync(string idempotencyKey);
         Task<IEnumerable<Transaction>> GetByWalletIdAsync(Guid walletId);
         Task AddAsync(Transaction transaction);
-        Task SaveChangesAsync();
     }
 }

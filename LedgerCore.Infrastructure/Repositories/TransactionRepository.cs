@@ -1,4 +1,4 @@
-﻿using LedgerCore.Application.Interfaces;
+using LedgerCore.Application.Interfaces;
 using LedgerCore.Domain.Entities;
 using LedgerCore.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -37,9 +37,5 @@ namespace LedgerCore.Infrastructure.Repositories
             await _context.Transactions.AddAsync(transaction);
         }
 
-        public async Task SaveChangesAsync()
-        {
-            await _context.SaveChangesAsync();
-        }
     }
 }

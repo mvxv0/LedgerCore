@@ -1,6 +1,48 @@
-@LedgerCore.Api_HostAddress = http://localhost:5292
+@host = http://localhost:5292
 
-GET {{LedgerCore.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### Registracija (automatski kreira RSD wallet)
+POST {{host}}/api/users/register
+Content-Type: application/json
 
-###
+{
+  "username": "pera",
+  "email": "pera@example.com",
+  "password": "Lozinka123"
+}
+
+### Svi korisnici (samo za testiranje)
+GET {{host}}/api/users
+
+### Wallet-i korisnika (zameni USER_ID)
+GET {{host}}/api/wallets/user/USER_ID
+
+### Deposit - idempotencyKey mora biti novi GUID za svaku novu operaciju
+POST {{host}}/api/wallets/deposit
+Content-Type: application/json
+
+{
+  "walletId": "WALLET_ID",
+  "amount": 1000.00,
+  "idempotencyKey": "{{$guid}}"
+}
+
+### Withdraw
+POST {{host}}/api/wallets/withdraw
+Content-Type: application/json
+
+{
+  "walletId": "WALLET_ID",
+  "amount": 250.00,
+  "idempotencyKey": "{{$guid}}"
+}
+
+### Transfer
+POST {{host}}/api/wallets/transfer
+Content-Type: application/json
+
+{
+  "sourceWalletId": "SOURCE_WALLET_ID",
+  "destinationWalletId": "DESTINATION_WALLET_ID",
+  "amount": 100.00,
+  "idempotencyKey": "{{$guid}}"
+}

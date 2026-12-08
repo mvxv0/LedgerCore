@@ -1,14 +1,17 @@
-﻿using LedgerCore.Application.Interfaces;
+using LedgerCore.Application.Exceptions;
+using LedgerCore.Application.Interfaces;
 using LedgerCore.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using System;
-using System.Collections.Generic;
-using System.Text;
+using Npgsql;
 
 namespace LedgerCore.Infrastructure.Repositories
 {
     public class UnitOfWork : IUnitOfWork
     {
+        // PostgreSQL kod greske za krsenje UNIQUE ogranicenja
+        private const string UniqueViolationSqlState = "23505";
+
         private readonly LedgerCoreDbContext _context;
         private IDbContextTransaction? _transaction;
 
@@ -17,8 +20,24 @@ namespace LedgerCore.Infrastructure.Repositories
             _context = context;
         }
 
+        public async Task SaveChangesAsync()
+        {
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: UniqueViolationSqlState } pg)
+            {
+                // prevodimo gresku baze u izuzetak koji Application sloj razume
+                throw new UniqueConstraintViolationException(pg.ConstraintName, ex);
+            }
+        }
+
         public async Task BeginTransactionAsync()
         {
+            if (_transaction is not null)
+                throw new InvalidOperationException("A transaction is already in progress.");
+
             _transaction = await _context.Database.BeginTransactionAsync();
         }
 
@@ -40,6 +59,10 @@ namespace LedgerCore.Infrastructure.Repositories
                 await _transaction.DisposeAsync();
                 _transaction = null;
             }
+
+            // posle rollback-a baza je vracena, ali EF i dalje "pamti" izmenjene entitete u memoriji.
+            // Ciscenjem change tracker-a sprecavamo da ih neki kasniji SaveChanges slucajno upise.
+            _context.ChangeTracker.Clear();
         }
     }
 }

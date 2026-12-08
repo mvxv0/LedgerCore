@@ -23,9 +23,17 @@ out/
 [Tt]est[Rr]esult*/
 *.trx
 
-## appsettings
+## appsettings & env
 appsettings.Development.json
 appsettings.Local.json
+.env
+.env.*
+!.env.example
+
+## Specifikacije (licni dokumenti, ne idu u repo)
+docs/
+*Specifikacija*.pdf
+*Specifikacija*.html
 
 ## Other
 *.log

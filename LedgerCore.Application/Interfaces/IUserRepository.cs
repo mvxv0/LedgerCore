@@ -1,4 +1,4 @@
-﻿using LedgerCore.Domain.Entities;
+using LedgerCore.Domain.Entities;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -9,12 +9,11 @@ namespace LedgerCore.Application.Interfaces
     {
 
         Task<User?> GetByIdAsync(Guid id);
-        Task<User?> GetByEmail(string email);
+        Task<User?> GetByEmailAsync(string email);
         Task<User?> GetByUsernameAsync(string username);
         Task<IEnumerable<User>> GetAllAsync();
         Task AddAsync (User user);
         Task<bool> ExistsAsync (string email, string  username);
-        Task SaveChangesAsync();
 
     }
 }

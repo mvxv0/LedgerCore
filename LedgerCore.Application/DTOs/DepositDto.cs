@@ -1,13 +1,16 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using LedgerCore.Application.Validation;
 
 namespace LedgerCore.Application.DTOs
 {
     public class DepositDto
     {
+        [NotEmptyGuid]
         public Guid WalletId { get; set; }
+
+        [MoneyAmount]
         public decimal Amount { get; set; }
+
+        [IdempotencyKey]
         public string IdempotencyKey { get; set; } = string.Empty;
     }
 }

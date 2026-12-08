@@ -1,4 +1,4 @@
-﻿using LedgerCore.Domain.Entities;
+using LedgerCore.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 //using System;
 //using System.Collections.Generic;
@@ -62,6 +62,54 @@ namespace LedgerCore.Infrastructure.Data
             modelBuilder.Entity<User>()
                 .HasIndex(u => u.Username)
                 .IsUnique();
+
+            // ---------------------------------------------------------------------------------
+            // Duzine kolona - bez ovoga PostgreSQL pravi neograniceni "text"
+            // ---------------------------------------------------------------------------------
+            modelBuilder.Entity<User>(user =>
+            {
+                user.Property(u => u.Username).HasMaxLength(50);
+                user.Property(u => u.Email).HasMaxLength(256);   // u kodu se normalizuje na mala slova
+                user.Property(u => u.PasswordHash).HasMaxLength(100);
+            });
+
+            modelBuilder.Entity<Wallet>()
+                .Property(w => w.Currency)
+                .HasMaxLength(3)
+                .IsFixedLength();                                  // ISO 4217: RSD, EUR, USD...
+
+            modelBuilder.Entity<Transaction>()
+                .Property(t => t.IdempotencyKey)
+                .HasMaxLength(64);
+
+            // ---------------------------------------------------------------------------------
+            // CHECK ogranicenja - baza sama cuva integritet, cak i ako kod ima bug
+            // ---------------------------------------------------------------------------------
+            modelBuilder.Entity<Wallet>()
+                .ToTable(t => t.HasCheckConstraint("CK_Wallets_Balance_NonNegative", "\"Balance\" >= 0"));
+
+            modelBuilder.Entity<Transaction>()
+                .ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_Transactions_Amount_Positive", "\"Amount\" > 0");
+
+                    // Deposit (0) ima samo odrediste, Withdraw (1) samo izvor, Transfer (2) oba i razlicita
+                    t.HasCheckConstraint("CK_Transactions_Wallets_MatchType",
+                        "(\"Type\" = 0 AND \"SourceWalletId\" IS NULL AND \"DestinationWalletId\" IS NOT NULL) OR " +
+                        "(\"Type\" = 1 AND \"SourceWalletId\" IS NOT NULL AND \"DestinationWalletId\" IS NULL) OR " +
+                        "(\"Type\" = 2 AND \"SourceWalletId\" IS NOT NULL AND \"DestinationWalletId\" IS NOT NULL " +
+                        "AND \"SourceWalletId\" <> \"DestinationWalletId\")");
+                });
+
+            // ---------------------------------------------------------------------------------
+            // Indeksi za istoriju transakcija wallet-a (WHERE WalletId = ... ORDER BY CreatedAt DESC)
+            // ujedno sluze i kao indeksi stranih kljuceva, pa zamenjuju one sa jednom kolonom
+            // ---------------------------------------------------------------------------------
+            modelBuilder.Entity<Transaction>()
+                .HasIndex(t => new { t.SourceWalletId, t.CreatedAt });
+
+            modelBuilder.Entity<Transaction>()
+                .HasIndex(t => new { t.DestinationWalletId, t.CreatedAt });
         }
     }
 }

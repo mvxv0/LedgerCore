@@ -1,17 +1,17 @@
-﻿using LedgerCore.Application.DTOs;
+using LedgerCore.Application.DTOs;
 using LedgerCore.Application.Exceptions;
 using LedgerCore.Application.Interfaces;
 using LedgerCore.Application.Mappers;
 using LedgerCore.Domain.Entities;
 using LedgerCore.Domain.Enums;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace LedgerCore.Application.Services
 {
     public class WalletService : IWalletService
     {
+        // ime UNIQUE indeksa na Transactions.IdempotencyKey (generise ga EF: IX_<Tabela>_<Kolona>)
+        private const string IdempotencyKeyIndex = "IX_Transactions_IdempotencyKey";
+
         private readonly IWalletRepository _walletRepository;
         private readonly ITransactionRepository _transactionRepository;
         private readonly IUnitOfWork _unitOfWork;
@@ -38,90 +38,92 @@ namespace LedgerCore.Application.Services
         //deposit
         public async Task<TransactionResponseDto> DepositAsync(DepositDto dto)
         {
-            if (dto.Amount <= 0)
-                throw new InvalidAmountException("The payment amount must be greater than zero.");
+            ValidateAmount(dto.Amount);
 
-            var existing = await _transactionRepository.GetByIdempotencyKeyAsync(dto.IdempotencyKey);
-            if (existing is not null)
-                return existing.ToTransactionResponseDto();
-
-            var wallet = await _walletRepository.GetByIdAsync(dto.WalletId);
-            if (wallet is null)
-                throw new WalletNotFoundException(dto.WalletId);
-
-            var transaction = new Transaction
+            return await ExecuteInTransactionAsync(dto.IdempotencyKey, async () =>
             {
-                DestinationWalletId = wallet.Id,
-                Amount = dto.Amount,
-                Type = TransactionType.Deposit,
-                Status = TransactionStatus.Completed,
-                IdempotencyKey = dto.IdempotencyKey,
-                CompletedAt = DateTime.UtcNow
-            };
+                // zakljucavanje reda (FOR UPDATE) - bez ovoga dve istovremene uplate procitaju isti Balance
+                // i druga pregazi prvu (lost update): 0 + 100 i 0 + 100 = 100 umesto 200
+                var wallet = await _walletRepository.GetByIdForUpdateAsync(dto.WalletId)
+                    ?? throw new WalletNotFoundException(dto.WalletId);
 
-            wallet.Balance += dto.Amount;
+                // idempotentnost se proverava TEK POSLE lock-a: duplikat istog zahteva ceka na lock,
+                // a kad ga dobije, vidi transakciju koju je prvi zahtev vec commitovao
+                var processed = await FindProcessedAsync(dto.IdempotencyKey, TransactionType.Deposit, null, wallet.Id, dto.Amount);
+                if (processed is not null)
+                    return processed;
 
-            await _transactionRepository.AddAsync(transaction);
-            await _transactionRepository.SaveChangesAsync();
+                wallet.Balance += dto.Amount;
 
-            return transaction.ToTransactionResponseDto();
+                var transaction = new Transaction
+                {
+                    DestinationWalletId = wallet.Id,
+                    Amount = dto.Amount,
+                    Type = TransactionType.Deposit,
+                    Status = TransactionStatus.Completed,
+                    IdempotencyKey = dto.IdempotencyKey,
+                    CompletedAt = DateTime.UtcNow
+                };
+
+                await _transactionRepository.AddAsync(transaction);
+                await _unitOfWork.SaveChangesAsync();
+
+                return transaction.ToTransactionResponseDto();
+            });
         }
 
         //withdraw
         public async Task<TransactionResponseDto> WithdrawAsync(WithdrawDto dto)
         {
-            if (dto.Amount <= 0)
-                throw new InvalidAmountException("Iznos isplate mora biti veci od nule.");
+            ValidateAmount(dto.Amount);
 
-            var existing = await _transactionRepository.GetByIdempotencyKeyAsync(dto.IdempotencyKey);
-            if (existing is not null)
-                return existing.ToTransactionResponseDto();
-
-            var wallet = await _walletRepository.GetByIdAsync(dto.WalletId);
-            if (wallet is null)
-                throw new WalletNotFoundException(dto.WalletId);
-
-            if (wallet.Balance < dto.Amount)
-                throw new InsufficientFundsException(dto.WalletId);
-
-            var transaction = new Transaction
+            return await ExecuteInTransactionAsync(dto.IdempotencyKey, async () =>
             {
-                SourceWalletId = wallet.Id,
-                Amount = dto.Amount,
-                Type = TransactionType.Withdraw,
-                Status = TransactionStatus.Completed,
-                IdempotencyKey = dto.IdempotencyKey,
-                CompletedAt = DateTime.UtcNow
-            };
+                // bez lock-a: stanje 1000, dve istovremene isplate po 1000 -> obe procitaju 1000,
+                // obe prodju proveru i korisnik podigne 2000 (double spend)
+                var wallet = await _walletRepository.GetByIdForUpdateAsync(dto.WalletId)
+                    ?? throw new WalletNotFoundException(dto.WalletId);
 
-            wallet.Balance -= dto.Amount;
+                var processed = await FindProcessedAsync(dto.IdempotencyKey, TransactionType.Withdraw, wallet.Id, null, dto.Amount);
+                if (processed is not null)
+                    return processed;
 
-            await _transactionRepository.AddAsync(transaction);
-            await _transactionRepository.SaveChangesAsync();
+                // poslovno pravilo - posle lock-a, jer je tek sad Balance garantovano tacan
+                if (wallet.Balance < dto.Amount)
+                    throw new InsufficientFundsException(dto.WalletId);
 
-            return transaction.ToTransactionResponseDto();
+                wallet.Balance -= dto.Amount;
+
+                var transaction = new Transaction
+                {
+                    SourceWalletId = wallet.Id,
+                    Amount = dto.Amount,
+                    Type = TransactionType.Withdraw,
+                    Status = TransactionStatus.Completed,
+                    IdempotencyKey = dto.IdempotencyKey,
+                    CompletedAt = DateTime.UtcNow
+                };
+
+                await _transactionRepository.AddAsync(transaction);
+                await _unitOfWork.SaveChangesAsync();
+
+                return transaction.ToTransactionResponseDto();
+            });
         }
 
+        //transfer
         public async Task<TransactionResponseDto> TransferAsync(TransferDto dto)
         {
             // osnovna validacija ulaza (ne dira bazu, radi se prva)
-            if (dto.Amount <= 0)
-                throw new InvalidAmountException("Iznos transfera mora biti veci od nule.");
+            ValidateAmount(dto.Amount);
 
             if (dto.SourceWalletId == dto.DestinationWalletId)
-                throw new InvalidAmountException("Ne mozes prebaciti novac na isti wallet.");
+                throw new SameWalletTransferException();
 
-            // idempotentnost - ako je ovaj IdempotencyKey vec obradjen, vrati stari rezultat i izadji
-            var existing = await _transactionRepository.GetByIdempotencyKeyAsync(dto.IdempotencyKey);
-            if (existing is not null)
-                return existing.ToTransactionResponseDto();
-
-            // otvaranje DB transakcije - sve unutar try/catch je sad "sve ili nista"
-            await _unitOfWork.BeginTransactionAsync();
-            try
+            return await ExecuteInTransactionAsync(dto.IdempotencyKey, async () =>
             {
                 // sortiranje Guid-ova PRE zakljucavanja - sprecava deadlock kad dva transfera
-                //    idu unakrsno (uvek se zakljucava istim redosledom, bez obzira ko je source/destination)
+                // idu unakrsno (uvek se zakljucava istim redosledom, bez obzira ko je source/destination)
                 var firstId = dto.SourceWalletId.CompareTo(dto.DestinationWalletId) < 0
                     ? dto.SourceWalletId : dto.DestinationWalletId;
                 var secondId = firstId == dto.SourceWalletId
@@ -131,21 +133,28 @@ namespace LedgerCore.Application.Services
                 var firstWallet = await _walletRepository.GetByIdForUpdateAsync(firstId);
                 var secondWallet = await _walletRepository.GetByIdForUpdateAsync(secondId);
 
-                // vracanje na prava semanticka imena (source/destination), jer smo gore zakljucavali
-                //    po sortiranom, ne po originalnom redosledu iz requesta
+                // vracanje na prava semanticka imena (source/destination)
                 var source = firstWallet?.Id == dto.SourceWalletId ? firstWallet : secondWallet;
                 var destination = firstWallet?.Id == dto.DestinationWalletId ? firstWallet : secondWallet;
 
-                // poslovna pravila - MORAJU biti posle lock-a, jer je tek sad balance garantovano tacan
                 if (source is null) throw new WalletNotFoundException(dto.SourceWalletId);
                 if (destination is null) throw new WalletNotFoundException(dto.DestinationWalletId);
-                if (source.Balance < dto.Amount) throw new InsufficientFundsException(dto.SourceWalletId);
 
-                // sama promena stanja - EF Core prati ove promene automatski (change tracking)
+                // idempotentnost - posle lock-a (isti razlog kao kod deposit-a)
+                var processed = await FindProcessedAsync(dto.IdempotencyKey, TransactionType.Transfer, source.Id, destination.Id, dto.Amount);
+                if (processed is not null)
+                    return processed;
+
+                // poslovna pravila - MORAJU biti posle lock-a
+                if (source.Currency != destination.Currency)
+                    throw new CurrencyMismatchException(source.Currency, destination.Currency);
+
+                if (source.Balance < dto.Amount)
+                    throw new InsufficientFundsException(dto.SourceWalletId);
+
                 source.Balance -= dto.Amount;
                 destination.Balance += dto.Amount;
 
-                // kreiranje zapisa o transakciji + upis SVEGA odjednom (oba balansa + novi red)
                 var transaction = new Transaction
                 {
                     SourceWalletId = source.Id,
@@ -158,18 +167,73 @@ namespace LedgerCore.Application.Services
                 };
 
                 await _transactionRepository.AddAsync(transaction);
-                await _transactionRepository.SaveChangesAsync();
+                await _unitOfWork.SaveChangesAsync();
 
-                // sve uspesno - trajno sacuvaj i otkljucaj oba wallet-a
-                await _unitOfWork.CommitAsync();
                 return transaction.ToTransactionResponseDto();
+            });
+        }
+
+        // ---------------------------------------------------------------------------------------------
+
+        // Zajednicki "sve ili nista" obrazac za sve operacije nad novcem:
+        // otvori transakciju -> izvrsi operaciju -> commit; bilo kakva greska -> rollback.
+        private async Task<TransactionResponseDto> ExecuteInTransactionAsync(
+            string idempotencyKey, Func<Task<TransactionResponseDto>> operation)
+        {
+            await _unitOfWork.BeginTransactionAsync();
+            try
+            {
+                var result = await operation();
+
+                // tek ovde se oslobadjaju lock-ovi i promene postaju vidljive drugima
+                await _unitOfWork.CommitAsync();
+                return result;
+            }
+            catch (UniqueConstraintViolationException ex) when (ex.ConstraintName == IdempotencyKeyIndex)
+            {
+                // isti kljuc je istovremeno iskoriscen za zahtev nad DRUGIM wallet-om (inace bi cekao na lock
+                // i bio uhvacen u FindProcessedAsync) - to je drugaciji zahtev, pa je konflikt
+                await _unitOfWork.RollbackAsync();
+                throw new IdempotencyConflictException(idempotencyKey);
             }
             catch
             {
-                // bilo sta je puklo - ponisti SVE promene (nijedan balance se stvarno nije promenio) i prosledi gresku dalje
+                // bilo sta je puklo - ponisti SVE promene i prosledi gresku dalje
                 await _unitOfWork.RollbackAsync();
                 throw;
             }
+        }
+
+        // Vraca rezultat ako je zahtev sa ovim kljucem vec obradjen.
+        // Ako je kljuc iskoriscen za DRUGACIJI zahtev (drugi tip, wallet ili iznos) - baca konflikt,
+        // umesto da tiho vrati rezultat neke druge operacije.
+        private async Task<TransactionResponseDto?> FindProcessedAsync(
+            string idempotencyKey, TransactionType type, Guid? sourceWalletId, Guid? destinationWalletId, decimal amount)
+        {
+            var existing = await _transactionRepository.GetByIdempotencyKeyAsync(idempotencyKey);
+            if (existing is null)
+                return null;
+
+            var isSameRequest = existing.Type == type
+                && existing.SourceWalletId == sourceWalletId
+                && existing.DestinationWalletId == destinationWalletId
+                && existing.Amount == amount;
+
+            if (!isSameRequest)
+                throw new IdempotencyConflictException(idempotencyKey);
+
+            return existing.ToTransactionResponseDto();
+        }
+
+        // DTO validacija vec hvata ove slucajeve na ulazu u API, ali servis ne sme da se oslanja na to
+        // (moze ga pozvati i pozadinski posao, test...)
+        private static void ValidateAmount(decimal amount)
+        {
+            if (amount <= 0)
+                throw new InvalidAmountException("Amount must be greater than zero.");
+
+            if (decimal.Round(amount, 2) != amount)
+                throw new InvalidAmountException("Amount can have at most two decimal places.");
         }
     }
 }

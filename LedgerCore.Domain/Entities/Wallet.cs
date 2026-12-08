@@ -1,4 +1,4 @@
-﻿namespace LedgerCore.Domain.Entities
+namespace LedgerCore.Domain.Entities
 {
     public class Wallet
     {
@@ -10,7 +10,8 @@
         public string Currency { get; set; } = "RSD";
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-        // public byte[] RowVersion { get; set; } = null!;
+        // napomena: byte[] RowVersion radi samo na SQL Serveru. Za optimisticko zakljucavanje u PostgreSQL-u
+        // koristi se sistemska kolona xmin (uint Version + IsRowVersion()) - vidi specifikaciju, zahtev 2.6.
 
         // navigacija ka transakcijama
         public ICollection<Transaction> OutgoingTransactions { get; set; } = new List<Transaction>();

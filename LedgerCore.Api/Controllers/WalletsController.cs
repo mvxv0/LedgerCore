@@ -1,5 +1,4 @@
-﻿using LedgerCore.Application.DTOs;
-using LedgerCore.Application.Exceptions;
+using LedgerCore.Application.DTOs;
 using LedgerCore.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,12 +10,15 @@ namespace LedgerCore.Api.Controllers
     {
         private readonly IWalletService _walletService;
 
-        public WalletsController(IWalletService walletService) {
+        public WalletsController(IWalletService walletService)
+        {
             _walletService = walletService;
         }
 
-        [HttpGet("{id}")]
-        public async Task<ActionResult<WalletResponseDto>> GetById(Guid id) 
+        [HttpGet("{id:guid}")]
+        [ProducesResponseType<WalletResponseDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<WalletResponseDto>> GetById(Guid id)
         {
             var wallet = await _walletService.GetByIdAsync(id);
             if (wallet is null) return NotFound();
@@ -24,64 +26,45 @@ namespace LedgerCore.Api.Controllers
             return Ok(wallet);
         }
 
-        [HttpGet("user/{userId}")]
+        [HttpGet("user/{userId:guid}")]
         public async Task<ActionResult<IEnumerable<WalletResponseDto>>> GetByUserId(Guid userId)
         {
             var wallets = await _walletService.GetByUserIdAsync(userId);
             return Ok(wallets);
         }
 
+        // greske (404, 422, 409...) obradjuje GlobalExceptionHandler, a neispravan DTO (400) [ApiController]
+
         [HttpPost("deposit")]
+        [ProducesResponseType<TransactionResponseDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+        [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
         public async Task<ActionResult<TransactionResponseDto>> Deposit(DepositDto dto)
         {
-            try
-            {
-                var result = await _walletService.DepositAsync(dto);
-                return Ok(result);
-            }
-            catch (WalletNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidAmountException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            return Ok(await _walletService.DepositAsync(dto));
         }
 
         [HttpPost("withdraw")]
+        [ProducesResponseType<TransactionResponseDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+        [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+        [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
         public async Task<ActionResult<TransactionResponseDto>> Withdraw(WithdrawDto dto)
         {
-            try
-            {
-                var result = await _walletService.WithdrawAsync(dto);
-                return Ok(result);
-            }
-            catch (WalletNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InsufficientFundsException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (InvalidAmountException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            return Ok(await _walletService.WithdrawAsync(dto));
         }
 
         [HttpPost("transfer")]
+        [ProducesResponseType<TransactionResponseDto>(StatusCodes.Status200OK)]
+        [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+        [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+        [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
         public async Task<ActionResult<TransactionResponseDto>> Transfer(TransferDto dto)
         {
-            try
-            {
-                var result = await _walletService.TransferAsync(dto);
-                return Ok(result);
-            }
-            catch (WalletNotFoundException ex) { return NotFound(new { message = ex.Message }); }
-            catch (InsufficientFundsException ex) { return BadRequest(new { message = ex.Message }); }
-            catch (InvalidAmountException ex) { return BadRequest(new { message = ex.Message }); }
+            return Ok(await _walletService.TransferAsync(dto));
         }
     }
 }

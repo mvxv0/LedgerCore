@@ -1,4 +1,4 @@
-﻿using LedgerCore.Application.Interfaces;
+using LedgerCore.Application.Interfaces;
 using LedgerCore.Domain.Entities;
 using LedgerCore.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -21,8 +21,9 @@ namespace LedgerCore.Infrastructure.Repositories
             return await _context.Users.FirstOrDefaultAsync(x => x.Id == id);
         }
 
-        public async Task<User?> GetByEmail(string email) { 
-            return await _context.Users.FirstOrDefaultAsync(x=>x.Email == email);
+        public async Task<User?> GetByEmailAsync(string email)
+        {
+            return await _context.Users.FirstOrDefaultAsync(x => x.Email == email);
         }
         public async Task<User?> GetByUsernameAsync(string username)
         {
@@ -30,7 +31,7 @@ namespace LedgerCore.Infrastructure.Repositories
         }
         public async Task<IEnumerable<User>> GetAllAsync()
         {
-            return await _context.Users.ToListAsync();
+            return await _context.Users.AsNoTracking().ToListAsync();
         }
 
         public async Task AddAsync(User user)
@@ -40,10 +41,6 @@ namespace LedgerCore.Infrastructure.Repositories
         public async Task<bool> ExistsAsync(string email, string username)
         {
             return await _context.Users.AnyAsync(u => u.Email == email || u.Username == username);
-        }
-        public async Task SaveChangesAsync()
-        {
-            await _context.SaveChangesAsync();
         }
     }
 }

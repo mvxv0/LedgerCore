@@ -1,4 +1,4 @@
-﻿using LedgerCore.Application.Interfaces;
+using LedgerCore.Application.Interfaces;
 using LedgerCore.Domain.Entities;
 using LedgerCore.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -19,12 +19,12 @@ namespace LedgerCore.Infrastructure.Repositories
 
         public async Task<Wallet?> GetByIdAsync(Guid id)
         {
-            return await _context.Wallets.FirstOrDefaultAsync(x => x.Id == id);
+            return await _context.Wallets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
         }
 
         public async Task<IEnumerable<Wallet>> GetByUserIdAsync(Guid userId)
         {
-            return await _context.Wallets.Where(w => w.UserId == userId).ToListAsync();
+            return await _context.Wallets.AsNoTracking().Where(w => w.UserId == userId).ToListAsync();
         }
 
         public async Task AddAsync(Wallet wallet)
@@ -32,12 +32,7 @@ namespace LedgerCore.Infrastructure.Repositories
             await _context.Wallets.AddAsync(wallet);
         }
 
-        public async Task SaveChangesAsync()
-        {
-            await _context.SaveChangesAsync();
-        }
-
-        //kod transakcija
+        // kod transakcija - red ostaje zakljucan do Commit/Rollback, drugi FOR UPDATE nad istim redom ceka
         public async Task<Wallet?> GetByIdForUpdateAsync(Guid id)
         {
             return await _context.Wallets

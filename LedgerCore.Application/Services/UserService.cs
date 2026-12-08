@@ -1,44 +1,57 @@
-﻿using LedgerCore.Application.DTOs;
+using LedgerCore.Application.DTOs;
+using LedgerCore.Application.Exceptions;
 using LedgerCore.Application.Interfaces;
 using LedgerCore.Application.Mappers;
 using LedgerCore.Domain.Entities;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace LedgerCore.Application.Services
 {
     public class UserService : IUserService
     {
-        private readonly IUserRepository _userRepository;
-        private readonly IWalletRepository _walletRepository;
+        private const string DefaultCurrency = "RSD";
 
-        public UserService(IUserRepository userRepository, IWalletRepository walletRepository)
+        private readonly IUserRepository _userRepository;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IPasswordHasher _passwordHasher;
+
+        public UserService(IUserRepository userRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher)
         {
             _userRepository = userRepository;
-            _walletRepository = walletRepository;
+            _unitOfWork = unitOfWork;
+            _passwordHasher = passwordHasher;
         }
 
         public async Task<UserResponseDto> RegisterAsync(RegisterUserDto dto)
         {
-            var exists = await _userRepository.ExistsAsync(dto.Email, dto.Username);
-            if (exists)
-                throw new InvalidOperationException("A user with that email or username already exists.");
+            var email = dto.Email.Trim().ToLowerInvariant();
+            var username = dto.Username.Trim();
 
-            var user = dto.ToUserFromRegisterDto();
+            // brza provera radi lepse poruke - ali NIJE dovoljna sama po sebi:
+            // dva istovremena zahteva mogu oba proci ovu proveru (check-then-act race condition)
+            if (await _userRepository.ExistsAsync(email, username))
+                throw new DuplicateUserException();
+
+            var user = dto.ToUser(_passwordHasher.Hash(dto.Password));
+
+            // wallet se dodaje kroz navigaciju, pa EF upisuje i korisnika i wallet
+            // u JEDNOM SaveChanges pozivu = jednoj DB transakciji (ili oba, ili nijedan)
+            user.Wallets.Add(new Wallet
+            {
+                Balance = 0m,
+                Currency = DefaultCurrency
+            });
 
             await _userRepository.AddAsync(user);
-            await _userRepository.SaveChangesAsync();
 
-            var wallet = new Wallet
+            try
             {
-                UserId = user.Id,
-                Balance = 0m,
-                Currency = "RSD"
-            };
-
-            await _walletRepository.AddAsync(wallet);
-            await _walletRepository.SaveChangesAsync();
+                await _unitOfWork.SaveChangesAsync();
+            }
+            catch (UniqueConstraintViolationException)
+            {
+                // pravu zastitu od duplikata daje UNIQUE indeks u bazi - ovde hvatamo "pobednika" trke
+                throw new DuplicateUserException();
+            }
 
             return user.ToUserResponseDto();
         }

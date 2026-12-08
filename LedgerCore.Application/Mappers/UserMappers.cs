@@ -1,8 +1,5 @@
-﻿using LedgerCore.Application.DTOs;
+using LedgerCore.Application.DTOs;
 using LedgerCore.Domain.Entities;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace LedgerCore.Application.Mappers
 {
@@ -20,14 +17,14 @@ namespace LedgerCore.Application.Mappers
             };
         }
 
-        // klijent ka serveru
-        public static User ToUserFromRegisterDto(this RegisterUserDto dto)
+        // klijent ka serveru - mapper samo prepisuje podatke, hesiranje lozinke je posao servisa
+        public static User ToUser(this RegisterUserDto dto, string passwordHash)
         {
             return new User
             {
-                Username = dto.Username,
-                Email = dto.Email,
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password)
+                Username = dto.Username.Trim(),
+                Email = dto.Email.Trim().ToLowerInvariant(),
+                PasswordHash = passwordHash
             };
         }
     }

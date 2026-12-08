@@ -1,4 +1,4 @@
-﻿using LedgerCore.Domain.Entities;
+using LedgerCore.Domain.Entities;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -10,9 +10,8 @@ namespace LedgerCore.Application.Interfaces
         Task<Wallet?> GetByIdAsync(Guid id);
         Task<IEnumerable<Wallet>> GetByUserIdAsync(Guid userId);
         Task AddAsync(Wallet wallet);
-        Task SaveChangesAsync();
 
-        //zakjucavanje
+        // zakljucavanje reda (SELECT ... FOR UPDATE) - poziva se SAMO unutar otvorene DB transakcije
         Task<Wallet?> GetByIdForUpdateAsync(Guid id);
     }
 }
