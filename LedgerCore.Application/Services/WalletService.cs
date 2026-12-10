@@ -35,6 +35,24 @@ namespace LedgerCore.Application.Services
             return wallets.Select(w => w.ToWalletResponseDto());
         }
 
+        public async Task<PagedResultDto<TransactionResponseDto>> GetTransactionsAsync(Guid walletId, TransactionFilterDto filter)
+        {
+            // za nepostojeci wallet vracamo 404, ne praznu listu
+            var wallet = await _walletRepository.GetByIdAsync(walletId);
+            if (wallet is null)
+                throw new WalletNotFoundException(walletId);
+
+            var (items, totalCount) = await _transactionRepository.GetPagedByWalletIdAsync(walletId, filter);
+
+            return new PagedResultDto<TransactionResponseDto>
+            {
+                Items = items.Select(t => t.ToTransactionResponseDto()).ToList(),
+                Page = filter.Page,
+                PageSize = filter.PageSize,
+                TotalCount = totalCount
+            };
+        }
+
         //deposit
         public async Task<TransactionResponseDto> DepositAsync(DepositDto dto)
         {

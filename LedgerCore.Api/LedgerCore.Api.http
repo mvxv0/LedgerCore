@@ -36,6 +36,10 @@ Content-Type: application/json
   "idempotencyKey": "{{$guid}}"
 }
 
+### Istorija transakcija (paginacija + filteri)
+GET {{host}}/api/wallets/WALLET_ID/transactions?page=1&pageSize=10
+# Opcioni filteri: &type=Deposit&status=Completed&from=2026-01-01T00:00:00Z&to=2026-12-31T23:59:59Z
+
 ### Transfer
 POST {{host}}/api/wallets/transfer
 Content-Type: application/json

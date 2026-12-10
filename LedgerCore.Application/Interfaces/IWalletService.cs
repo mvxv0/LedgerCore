@@ -1,4 +1,4 @@
-﻿using LedgerCore.Application.DTOs;
+using LedgerCore.Application.DTOs;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -9,6 +9,7 @@ namespace LedgerCore.Application.Interfaces
     {
         Task<WalletResponseDto?> GetByIdAsync(Guid id);
         Task<IEnumerable<WalletResponseDto>> GetByUserIdAsync(Guid userId);
+        Task<PagedResultDto<TransactionResponseDto>> GetTransactionsAsync(Guid walletId, TransactionFilterDto filter);
         Task<TransactionResponseDto> DepositAsync(DepositDto dto);
 
         Task<TransactionResponseDto> WithdrawAsync(WithdrawDto dto);

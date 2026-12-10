@@ -1,7 +1,5 @@
+using LedgerCore.Application.DTOs;
 using LedgerCore.Domain.Entities;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace LedgerCore.Application.Interfaces
 {
@@ -9,7 +7,7 @@ namespace LedgerCore.Application.Interfaces
     {
         Task<Transaction?> GetByIdAsync(Guid id);
         Task<Transaction?> GetByIdempotencyKeyAsync(string idempotencyKey);
-        Task<IEnumerable<Transaction>> GetByWalletIdAsync(Guid walletId);
+        Task<(IReadOnlyList<Transaction> Items, int TotalCount)> GetPagedByWalletIdAsync(Guid walletId, TransactionFilterDto filter);
         Task AddAsync(Transaction transaction);
     }
 }

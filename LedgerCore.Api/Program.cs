@@ -5,10 +5,16 @@ using LedgerCore.Infrastructure.Data;
 using LedgerCore.Infrastructure.Repositories;
 using LedgerCore.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        // enum vrednosti se serijalizuju kao tekst ("Deposit", "Completed") umesto brojeva (0, 1)
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 
 //swagger
 builder.Services.AddEndpointsApiExplorer();

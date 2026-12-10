@@ -33,6 +33,16 @@ namespace LedgerCore.Api.Controllers
             return Ok(wallets);
         }
 
+        [HttpGet("{id:guid}/transactions")]
+        [ProducesResponseType<PagedResultDto<TransactionResponseDto>>(StatusCodes.Status200OK)]
+        [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<PagedResultDto<TransactionResponseDto>>> GetTransactions(
+            Guid id, [FromQuery] TransactionFilterDto filter)
+        {
+            return Ok(await _walletService.GetTransactionsAsync(id, filter));
+        }
+
         // greske (404, 422, 409...) obradjuje GlobalExceptionHandler, a neispravan DTO (400) [ApiController]
 
         [HttpPost("deposit")]
