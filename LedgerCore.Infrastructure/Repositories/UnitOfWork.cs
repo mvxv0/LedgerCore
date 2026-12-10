@@ -26,11 +26,21 @@ namespace LedgerCore.Infrastructure.Repositories
             {
                 await _context.SaveChangesAsync();
             }
+            catch (DbUpdateConcurrencyException)
+            {
+                // optimisticko zakljucavanje: 0 redova izmenjeno jer je neko drugi promenio xmin u medjuvremenu
+                throw new ConcurrencyConflictException();
+            }
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: UniqueViolationSqlState } pg)
             {
                 // prevodimo gresku baze u izuzetak koji Application sloj razume
                 throw new UniqueConstraintViolationException(pg.ConstraintName, ex);
             }
+        }
+
+        public void ClearChangeTracker()
+        {
+            _context.ChangeTracker.Clear();
         }
 
         public async Task BeginTransactionAsync()

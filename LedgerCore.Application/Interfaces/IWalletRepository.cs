@@ -11,7 +11,10 @@ namespace LedgerCore.Application.Interfaces
         Task<IEnumerable<Wallet>> GetByUserIdAsync(Guid userId);
         Task AddAsync(Wallet wallet);
 
-        // zakljucavanje reda (SELECT ... FOR UPDATE) - poziva se SAMO unutar otvorene DB transakcije
+        // tracked ucitavanje bez lock-a - za optimisticko zakljucavanje (EF prati promene i xmin)
+        Task<Wallet?> GetByIdTrackedAsync(Guid id);
+
+        // pesimisticko zakljucavanje reda (SELECT ... FOR UPDATE) - poziva se SAMO unutar otvorene DB transakcije
         Task<Wallet?> GetByIdForUpdateAsync(Guid id);
     }
 }

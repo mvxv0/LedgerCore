@@ -12,6 +12,9 @@ namespace LedgerCore.Application.Services
         // ime UNIQUE indeksa na Transactions.IdempotencyKey (generise ga EF: IX_<Tabela>_<Kolona>)
         private const string IdempotencyKeyIndex = "IX_Transactions_IdempotencyKey";
 
+        // broj pokusaja kod optimistickog zakljucavanja pre nego sto klijentu vratimo 409 Conflict
+        private const int MaxConcurrencyRetries = 3;
+
         private readonly IWalletRepository _walletRepository;
         private readonly ITransactionRepository _transactionRepository;
         private readonly IUnitOfWork _unitOfWork;
@@ -53,23 +56,23 @@ namespace LedgerCore.Application.Services
             };
         }
 
-        //deposit
+        // deposit - koristi OPTIMISTICKO zakljucavanje (PostgreSQL xmin + retry), za razliku od
+        // Withdraw/Transfer koji koriste PESIMISTICKO (SELECT ... FOR UPDATE).
+        // Nema zakljucavanja reda pri citanju; ako neko u medjuvremenu izmeni wallet, SaveChanges baca
+        // ConcurrencyConflictException pa ponovo ucitavamo najsvezije stanje i pokusavamo opet (do 3 puta).
         public async Task<TransactionResponseDto> DepositAsync(DepositDto dto)
         {
             ValidateAmount(dto.Amount);
 
-            return await ExecuteInTransactionAsync(dto.IdempotencyKey, async () =>
+            for (var attempt = 1; attempt <= MaxConcurrencyRetries; attempt++)
             {
-                // zakljucavanje reda (FOR UPDATE) - bez ovoga dve istovremene uplate procitaju isti Balance
-                // i druga pregazi prvu (lost update): 0 + 100 i 0 + 100 = 100 umesto 200
-                var wallet = await _walletRepository.GetByIdForUpdateAsync(dto.WalletId)
-                    ?? throw new WalletNotFoundException(dto.WalletId);
-
-                // idempotentnost se proverava TEK POSLE lock-a: duplikat istog zahteva ceka na lock,
-                // a kad ga dobije, vidi transakciju koju je prvi zahtev vec commitovao
-                var processed = await FindProcessedAsync(dto.IdempotencyKey, TransactionType.Deposit, null, wallet.Id, dto.Amount);
+                var processed = await FindProcessedAsync(dto.IdempotencyKey, TransactionType.Deposit, null, dto.WalletId, dto.Amount);
                 if (processed is not null)
                     return processed;
+
+                // tracked ucitavanje bez FOR UPDATE - EF pamti pocetnu vrednost xmin-a
+                var wallet = await _walletRepository.GetByIdTrackedAsync(dto.WalletId)
+                    ?? throw new WalletNotFoundException(dto.WalletId);
 
                 wallet.Balance += dto.Amount;
 
@@ -84,10 +87,33 @@ namespace LedgerCore.Application.Services
                 };
 
                 await _transactionRepository.AddAsync(transaction);
-                await _unitOfWork.SaveChangesAsync();
 
-                return transaction.ToTransactionResponseDto();
-            });
+                try
+                {
+                    // jedan SaveChangesAsync = jedna DB transakcija (UPDATE Wallets ... WHERE xmin = @v + INSERT Transactions)
+                    await _unitOfWork.SaveChangesAsync();
+                    return transaction.ToTransactionResponseDto();
+                }
+                catch (ConcurrencyConflictException) when (attempt < MaxConcurrencyRetries)
+                {
+                    // cistimo zastarele entitete iz EF memorije i pokusavamo ponovo sa svezim Balance/xmin
+                    _unitOfWork.ClearChangeTracker();
+                }
+                catch (UniqueConstraintViolationException ex) when (ex.ConstraintName == IdempotencyKeyIndex)
+                {
+                    // dva istovremena zahteva sa istim IdempotencyKey su prosla prvu proveru:
+                    // ako je zahtev identican, vracamo vec sacuvan rezultat; ako je drugaciji, baca 409
+                    _unitOfWork.ClearChangeTracker();
+                    var existing = await FindProcessedAsync(dto.IdempotencyKey, TransactionType.Deposit, null, dto.WalletId, dto.Amount);
+                    if (existing is not null)
+                        return existing;
+
+                    throw new IdempotencyConflictException(dto.IdempotencyKey);
+                }
+            }
+
+            // unreachable zbog uslova "when (attempt < MaxConcurrencyRetries)", ali kompajler trazi return/throw
+            throw new ConcurrencyConflictException();
         }
 
         //withdraw

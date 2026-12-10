@@ -24,7 +24,8 @@ namespace LedgerCore.Api.Middleware
                 WalletNotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),
                 InvalidAmountException or SameWalletTransferException => (StatusCodes.Status400BadRequest, "Invalid request"),
                 InsufficientFundsException or CurrencyMismatchException => (StatusCodes.Status422UnprocessableEntity, "Business rule violation"),
-                IdempotencyConflictException or DuplicateUserException => (StatusCodes.Status409Conflict, "Conflict"),
+                IdempotencyConflictException or DuplicateUserException or ConcurrencyConflictException
+                    => (StatusCodes.Status409Conflict, "Conflict"),
                 _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred")
             };
 

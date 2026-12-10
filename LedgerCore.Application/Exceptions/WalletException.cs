@@ -54,4 +54,11 @@ namespace LedgerCore.Application.Exceptions
         public DuplicateUserException()
             : base("A user with that email or username already exists.") { }
     }
+
+    // 409 - optimisticko zakljucavanje: neko je u medjuvremenu izmenio isti red u bazi (xmin se promenio)
+    public class ConcurrencyConflictException : DomainException
+    {
+        public ConcurrencyConflictException()
+            : base("The resource was modified by another request. Please retry.") { }
+    }
 }

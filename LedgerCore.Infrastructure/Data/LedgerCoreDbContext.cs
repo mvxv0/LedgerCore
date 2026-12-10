@@ -78,6 +78,12 @@ namespace LedgerCore.Infrastructure.Data
                 .HasMaxLength(3)
                 .IsFixedLength();                                  // ISO 4217: RSD, EUR, USD...
 
+            // Optimisticko zakljucavanje: Npgsql mapira IsRowVersion() nad uint kolonom na PostgreSQL xmin.
+            // EF Core automatski dodaje "AND xmin = @stara_vrednost" pri svakom UPDATE-u.
+            modelBuilder.Entity<Wallet>()
+                .Property(w => w.Version)
+                .IsRowVersion();
+
             modelBuilder.Entity<Transaction>()
                 .Property(t => t.IdempotencyKey)
                 .HasMaxLength(64);

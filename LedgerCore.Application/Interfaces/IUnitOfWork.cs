@@ -5,8 +5,11 @@ namespace LedgerCore.Application.Interfaces
     // pa jedan SaveChangesAsync upisuje sve izmene odjednom.
     public interface IUnitOfWork
     {
-        // baca UniqueConstraintViolationException ako se prekrsi jedinstveni indeks
+        // baca UniqueConstraintViolationException (23505) ili ConcurrencyConflictException (xmin konflikt)
         Task SaveChangesAsync();
+
+        // brise sve pracene entitete iz EF memorije (koristi se pre retry-ja kod optimistickog zakljucavanja)
+        void ClearChangeTracker();
 
         Task BeginTransactionAsync();
         Task CommitAsync();

@@ -32,6 +32,12 @@ namespace LedgerCore.Infrastructure.Repositories
             await _context.Wallets.AddAsync(wallet);
         }
 
+        // tracked bez FOR UPDATE - koristi se kod optimistickog zakljucavanja (Deposit)
+        public async Task<Wallet?> GetByIdTrackedAsync(Guid id)
+        {
+            return await _context.Wallets.FirstOrDefaultAsync(x => x.Id == id);
+        }
+
         // kod transakcija - red ostaje zakljucan do Commit/Rollback, drugi FOR UPDATE nad istim redom ceka
         public async Task<Wallet?> GetByIdForUpdateAsync(Guid id)
         {
