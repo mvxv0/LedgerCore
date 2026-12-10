@@ -3,4 +3,5 @@
   <Project Path="LedgerCore.Application/LedgerCore.Application.csproj" />
   <Project Path="LedgerCore.Domain/LedgerCore.Domain.csproj" />
   <Project Path="LedgerCore.Infrastructure/LedgerCore.Infrastructure.csproj" />
+  <Project Path="LedgerCore.Tests/LedgerCore.Tests.csproj" />
 </Solution>

@@ -38,11 +38,13 @@ namespace LedgerCore.Infrastructure.Repositories
             return await _context.Wallets.FirstOrDefaultAsync(x => x.Id == id);
         }
 
-        // kod transakcija - red ostaje zakljucan do Commit/Rollback, drugi FOR UPDATE nad istim redom ceka
+        // kod transakcija - red ostaje zakljucan do Commit/Rollback, drugi FOR UPDATE nad istim redom ceka.
+        // Napomena: SELECT * u PostgreSQL-u NE vraca sistemske kolone (xmin), pa moramo eksplicitno
+        // navesti "SELECT *, xmin" jer EF Core mapira Wallet.Version na xmin!
         public async Task<Wallet?> GetByIdForUpdateAsync(Guid id)
         {
             return await _context.Wallets
-                .FromSqlInterpolated($"SELECT * FROM \"Wallets\" WHERE \"Id\" = {id} FOR UPDATE")
+                .FromSqlInterpolated($"SELECT *, xmin FROM \"Wallets\" WHERE \"Id\" = {id} FOR UPDATE")
                 .FirstOrDefaultAsync();
         }
     }

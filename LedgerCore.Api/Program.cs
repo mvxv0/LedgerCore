@@ -58,3 +58,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+// omogucava WebApplicationFactory<Program> u integracionim testovima
+public partial class Program { }
